@@ -1,0 +1,454 @@
+{
+  "entities": {
+    "UserPublic": {
+      "title": "UserPublic",
+      "description": "Public group-shareable user profile without PII",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "studentId": { "type": "string", "maxLength": 40 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "upiId": { "type": "string", "maxLength": 80 },
+        "qrImageUrl": { "type": "string", "maxLength": 500 },
+        "activeGroupId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "studentId", "photoUrl", "upiId", "qrImageUrl", "activeGroupId", "createdAt", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Isolated PII user profile containing email and mobile number",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "mobileNumber": { "type": "string", "maxLength": 24 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "mobileNumber", "updatedAt"]
+    },
+    "UserMembership": {
+      "title": "UserMembership",
+      "description": "Index of groups a user belongs to",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "groupName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["admin", "member"] },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "groupName", "role", "joinedAt"]
+    },
+    "GroupInvite": {
+      "title": "GroupInvite",
+      "description": "Invitation code lookup record mapping an invite code to a private group",
+      "type": "object",
+      "properties": {
+        "inviteCode": { "type": "string", "minLength": 6, "maxLength": 16, "pattern": "^[A-Z0-9]+$" },
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "groupName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "adminUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["inviteCode", "groupId", "groupName", "adminUid", "createdAt"]
+    },
+    "Group": {
+      "title": "Group",
+      "description": "Private friends group with centralized fund summary and recipient QR",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "inviteCode": { "type": "string", "minLength": 6, "maxLength": 16, "pattern": "^[A-Z0-9]+$" },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "adminUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientUid": { "type": "string", "maxLength": 128 },
+        "recipientName": { "type": "string", "maxLength": 80 },
+        "recipientUpiId": { "type": "string", "maxLength": 80 },
+        "recipientQrUrl": { "type": "string", "maxLength": 500 },
+        "contributionAmount": { "type": "number" },
+        "lowBalanceThreshold": { "type": "number" },
+        "memberCount": { "type": "integer" },
+        "totalCollected": { "type": "number" },
+        "totalSpent": { "type": "number" },
+        "availableBalance": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "name", "inviteCode", "imageUrl", "adminUid",
+        "recipientUid", "recipientName", "recipientUpiId", "recipientQrUrl",
+        "contributionAmount", "lowBalanceThreshold", "memberCount",
+        "totalCollected", "totalSpent", "availableBalance", "createdAt", "updatedAt"
+      ]
+    },
+    "GroupMember": {
+      "title": "GroupMember",
+      "description": "Active or removed member inside a private friends group (4-6 members)",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "studentId": { "type": "string", "maxLength": 40 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "upiId": { "type": "string", "maxLength": 80 },
+        "qrImageUrl": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["admin", "member"] },
+        "status": { "type": "string", "enum": ["active", "removed"] },
+        "inviteCode": { "type": "string", "maxLength": 16 },
+        "totalContributed": { "type": "number" },
+        "totalPersonalPaid": { "type": "number" },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid", "groupId", "fullName", "studentId", "photoUrl", "upiId", "qrImageUrl",
+        "role", "status", "inviteCode", "totalContributed", "totalPersonalPaid", "joinedAt", "updatedAt"
+      ]
+    },
+    "ContributionCycle": {
+      "title": "ContributionCycle",
+      "description": "Fixed contribution cycle assigned to all active group members",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 300 },
+        "amountPerMember": { "type": "number" },
+        "dueDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["active", "closed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "groupId", "title", "description", "amountPerMember", "dueDate", "createdByUid", "createdByName", "status", "createdAt", "updatedAt"]
+    },
+    "Contribution": {
+      "title": "Contribution",
+      "description": "Per-member contribution record for a cycle, verified by admin",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cycleId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cycleTitle": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "memberUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "memberName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "amount": { "type": "number" },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "payment_initiated", "submitted", "awaiting_verification", "paid", "rejected", "failed"]
+        },
+        "transactionRefId": { "type": "string", "maxLength": 80 },
+        "paymentDate": { "type": "string", "maxLength": 30 },
+        "verifiedByUid": { "type": "string", "maxLength": 128 },
+        "verifiedByName": { "type": "string", "maxLength": 80 },
+        "rejectionReason": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "groupId", "cycleId", "cycleTitle", "memberUid", "memberName",
+        "amount", "status", "transactionRefId", "paymentDate", "verifiedByUid",
+        "verifiedByName", "rejectionReason", "createdAt", "updatedAt"
+      ]
+    },
+    "Bill": {
+      "title": "Bill",
+      "description": "Uploaded bill document with OCR extraction and equal/unequal split breakdown",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "submittedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "submittedByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "merchantName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "billDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "totalAmount": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "fileUrl": { "type": "string", "maxLength": 500 },
+        "fileType": { "type": "string", "enum": ["image", "pdf", "manual"] },
+        "paymentMode": { "type": "string", "enum": ["group_fund", "personal_paid"] },
+        "paidByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "paidByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "splitType": { "type": "string", "enum": ["equal", "unequal"] },
+        "activeMemberCount": { "type": "integer" },
+        "perPersonShare": { "type": "number" },
+        "splits": { "type": "array" },
+        "extractedItems": { "type": "array" },
+        "status": { "type": "string", "enum": ["pending_approval", "approved", "rejected"] },
+        "approvedByUid": { "type": "string", "maxLength": 128 },
+        "approvedByName": { "type": "string", "maxLength": 80 },
+        "rejectionReason": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "groupId", "submittedByUid", "submittedByName", "merchantName", "description",
+        "billDate", "totalAmount", "taxAmount", "fileUrl", "fileType", "paymentMode",
+        "paidByUid", "paidByName", "splitType", "activeMemberCount", "perPersonShare",
+        "splits", "extractedItems", "status", "approvedByUid", "approvedByName",
+        "rejectionReason", "createdAt", "updatedAt"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Centralized group fund ledger transaction",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "type": { "type": "string", "enum": ["contribution", "expense", "refund"] },
+        "paymentMode": { "type": "string", "enum": ["group_fund", "personal_paid", "upi_contribution"] },
+        "amount": { "type": "number" },
+        "description": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "referenceId": { "type": "string", "maxLength": 100 },
+        "memberUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "memberName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "verificationStatus": { "type": "string", "enum": ["pending", "verified", "rejected"] },
+        "verifiedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "groupId", "type", "paymentMode", "amount", "description",
+        "referenceId", "memberUid", "memberName", "verificationStatus",
+        "verifiedByUid", "createdAt", "updatedAt"
+      ]
+    },
+    "Settlement": {
+      "title": "Settlement",
+      "description": "Member-to-member reimbursement owed for personally paid bills",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "billId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "billDescription": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "fromUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "fromName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "toUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "toName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["owed", "marked_paid", "settled"] },
+        "transactionRefId": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "groupId", "billId", "billDescription", "fromUid", "fromName",
+        "toUid", "toName", "amount", "status", "transactionRefId", "createdAt", "updatedAt"
+      ]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Group and member financial event notification",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "targetUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "type": {
+          "type": "string",
+          "enum": [
+            "cycle_created",
+            "pending_contribution",
+            "contribution_confirmed",
+            "payment_submitted",
+            "payment_rejected",
+            "bill_uploaded",
+            "bill_split",
+            "expense_approved",
+            "low_balance"
+          ]
+        },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "readBy": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "groupId", "targetUid", "type", "title", "message", "readBy", "createdByUid", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable financial audit log entry",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "details": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "groupId", "actorUid", "actorName", "action", "targetId", "details", "createdAt"]
+    },
+    "SystemAdmin": {
+      "title": "SystemAdmin",
+      "description": "Authorized platform administrator record",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "GroupPaymentSettings": {
+      "title": "GroupPaymentSettings",
+      "description": "Designated Group Admin / Treasurer UPI payment configuration",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "receiverUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "receiverName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "receiverUpiId": { "type": "string", "maxLength": 80 },
+        "groupName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "paymentDescription": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "defaultContributionAmount": { "type": "number" },
+        "accountStatus": { "type": "string", "enum": ["active", "paused"] },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "groupId", "receiverUid", "receiverName", "receiverUpiId",
+        "groupName", "paymentDescription", "defaultContributionAmount",
+        "accountStatus", "updatedByUid", "createdAt", "updatedAt"
+      ]
+    },
+    "PaymentRequest": {
+      "title": "PaymentRequest",
+      "description": "Direct UPI payment initiation, UTR submission, and admin verification record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "studentId": { "type": "string", "maxLength": 40 },
+        "targetType": { "type": "string", "enum": ["contribution", "settlement"] },
+        "contributionId": { "type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cycleTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "amount": { "type": "number" },
+        "receiverUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "receiverName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "receiverUpiId": { "type": "string", "maxLength": 80 },
+        "upiUri": { "type": "string", "maxLength": 500 },
+        "utrReference": { "type": "string", "maxLength": 80 },
+        "screenshotUrl": { "type": "string", "maxLength": 500 },
+        "paymentDate": { "type": "string", "maxLength": 30 },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["pending", "payment_initiated", "awaiting_verification", "verified", "failed", "rejected"]
+        },
+        "verifiedAt": { "type": "string", "maxLength": 40 },
+        "verifiedBy": { "type": "string", "maxLength": 128 },
+        "verifiedByName": { "type": "string", "maxLength": 80 },
+        "rejectionReason": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "groupId", "memberId", "memberName", "studentId", "targetType",
+        "contributionId", "cycleTitle", "amount", "receiverUid", "receiverName",
+        "receiverUpiId", "upiUri", "utrReference", "screenshotUrl", "paymentDate",
+        "paymentStatus", "verifiedAt", "verifiedBy", "verifiedByName",
+        "rejectionReason", "createdAt", "updatedAt"
+      ]
+    },
+    "UtrIndex": {
+      "title": "UtrIndex",
+      "description": "Uniqueness lock preventing duplicate UTR submissions across a group",
+      "type": "object",
+      "properties": {
+        "utrKey": { "type": "string", "minLength": 3, "maxLength": 80, "pattern": "^[A-Z0-9_\\-]+$" },
+        "paymentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "amount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["utrKey", "paymentId", "memberId", "amount", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublic" },
+      "description": "Public profile for users (no email or phone PII)"
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Owner-only PII document storing email and mobile number"
+    },
+    "/users/{userId}/memberships/{groupId}": {
+      "schema": { "$ref": "#/entities/UserMembership" },
+      "description": "List of groups the user has joined"
+    },
+    "/groupInvites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/GroupInvite" },
+      "description": "Invite code lookup for joining a private group without listing groups"
+    },
+    "/groups/{groupId}": {
+      "schema": { "$ref": "#/entities/Group" },
+      "description": "Private friends group summary and fund recipient settings"
+    },
+    "/groups/{groupId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/GroupMember" },
+      "description": "Group member records (4-6 members)"
+    },
+    "/groups/{groupId}/cycles/{cycleId}": {
+      "schema": { "$ref": "#/entities/ContributionCycle" },
+      "description": "Fixed contribution cycles created by group admin"
+    },
+    "/groups/{groupId}/contributions/{contributionId}": {
+      "schema": { "$ref": "#/entities/Contribution" },
+      "description": "Member contribution records per cycle"
+    },
+    "/groups/{groupId}/bills/{billId}": {
+      "schema": { "$ref": "#/entities/Bill" },
+      "description": "Uploaded bills and split calculations"
+    },
+    "/groups/{groupId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Centralized group ledger transactions"
+    },
+    "/groups/{groupId}/settlements/{settlementId}": {
+      "schema": { "$ref": "#/entities/Settlement" },
+      "description": "Member reimbursement settlements for personally paid bills"
+    },
+    "/groups/{groupId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Group notifications for financial events"
+    },
+    "/groups/{groupId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable audit logs for financial modifications"
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/SystemAdmin" },
+      "description": "Platform system administrators"
+    },
+    "/groups/{groupId}/group_payment_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/GroupPaymentSettings" },
+      "description": "Admin-configured receiver UPI ID and contribution payment settings"
+    },
+    "/groups/{groupId}/payment_requests/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRequest" },
+      "description": "UPI payment requests, UTR confirmations, and admin verification records"
+    },
+    "/groups/{groupId}/utr_index/{utrKey}": {
+      "schema": { "$ref": "#/entities/UtrIndex" },
+      "description": "Unique UTR reference lock preventing duplicate submissions"
+    }
+  }
+}

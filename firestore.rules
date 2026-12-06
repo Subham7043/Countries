@@ -1,0 +1,882 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Global Hardened Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidLongId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 256 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'sharmajisubham65@gmail.com'
+      );
+    }
+
+    function isGroupMember(groupId) {
+      return exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid))
+        && get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function isGroupAdmin(groupId) {
+      return get(/databases/$(database)/documents/groups/$(groupId)).data.adminUid == request.auth.uid || isAdmin();
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidUserPublic(data, userId) {
+      return data.keys().hasAll(['uid', 'fullName', 'studentId', 'photoUrl', 'upiId', 'qrImageUrl', 'activeGroupId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'fullName', 'studentId', 'photoUrl', 'upiId', 'qrImageUrl', 'activeGroupId', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 80
+        && data.studentId is string && data.studentId.size() <= 40
+        && data.photoUrl is string && data.photoUrl.size() <= 500
+        && data.upiId is string && data.upiId.size() <= 80
+        && data.qrImageUrl is string && data.qrImageUrl.size() <= 500
+        && data.activeGroupId is string && data.activeGroupId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'mobileNumber', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'mobileNumber', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && data.mobileNumber is string && data.mobileNumber.size() <= 24
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserMembership(data) {
+      return data.keys().hasAll(['groupId', 'groupName', 'role', 'joinedAt'])
+        && data.keys().hasOnly(['groupId', 'groupName', 'role', 'joinedAt'])
+        && isValidId(data.groupId)
+        && data.groupName is string && data.groupName.size() >= 1 && data.groupName.size() <= 80
+        && data.role in ['admin', 'member']
+        && data.joinedAt is timestamp;
+    }
+
+    function isValidGroupInvite(data, inviteCode) {
+      return data.keys().hasAll(['inviteCode', 'groupId', 'groupName', 'adminUid', 'createdAt'])
+        && data.keys().hasOnly(['inviteCode', 'groupId', 'groupName', 'adminUid', 'createdAt'])
+        && data.inviteCode is string && data.inviteCode == inviteCode && data.inviteCode.size() >= 6 && data.inviteCode.size() <= 16 && data.inviteCode.matches('^[A-Z0-9]+$')
+        && isValidId(data.groupId)
+        && data.groupName is string && data.groupName.size() >= 2 && data.groupName.size() <= 80
+        && isValidId(data.adminUid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidGroup(data, groupId) {
+      return data.keys().hasAll([
+          'id', 'name', 'inviteCode', 'imageUrl', 'adminUid',
+          'recipientUid', 'recipientName', 'recipientUpiId', 'recipientQrUrl',
+          'contributionAmount', 'lowBalanceThreshold', 'memberCount',
+          'totalCollected', 'totalSpent', 'availableBalance', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'inviteCode', 'imageUrl', 'adminUid',
+          'recipientUid', 'recipientName', 'recipientUpiId', 'recipientQrUrl',
+          'contributionAmount', 'lowBalanceThreshold', 'memberCount',
+          'totalCollected', 'totalSpent', 'availableBalance', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == groupId && isValidId(data.id)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.inviteCode is string && data.inviteCode.size() >= 6 && data.inviteCode.size() <= 16 && data.inviteCode.matches('^[A-Z0-9]+$')
+        && data.imageUrl is string && data.imageUrl.size() <= 500
+        && isValidId(data.adminUid)
+        && data.recipientUid is string && data.recipientUid.size() <= 128
+        && data.recipientName is string && data.recipientName.size() <= 80
+        && data.recipientUpiId is string && data.recipientUpiId.size() <= 80
+        && data.recipientQrUrl is string && data.recipientQrUrl.size() <= 500
+        && data.contributionAmount is number && data.contributionAmount > 0 && data.contributionAmount <= 10000
+        && data.lowBalanceThreshold is number && data.lowBalanceThreshold >= 0 && data.lowBalanceThreshold <= 100000
+        && data.memberCount is int && data.memberCount >= 1 && data.memberCount <= 6
+        && data.totalCollected is number && data.totalCollected >= 0
+        && data.totalSpent is number && data.totalSpent >= 0
+        && data.availableBalance is number
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGroupMember(data, groupId, memberId) {
+      return data.keys().hasAll([
+          'uid', 'groupId', 'fullName', 'studentId', 'photoUrl', 'upiId', 'qrImageUrl',
+          'role', 'status', 'inviteCode', 'totalContributed', 'totalPersonalPaid', 'joinedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'groupId', 'fullName', 'studentId', 'photoUrl', 'upiId', 'qrImageUrl',
+          'role', 'status', 'inviteCode', 'totalContributed', 'totalPersonalPaid', 'joinedAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == memberId && isValidId(data.uid)
+        && data.groupId is string && data.groupId == groupId && isValidId(data.groupId)
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 80
+        && data.studentId is string && data.studentId.size() <= 40
+        && data.photoUrl is string && data.photoUrl.size() <= 500
+        && data.upiId is string && data.upiId.size() <= 80
+        && data.qrImageUrl is string && data.qrImageUrl.size() <= 500
+        && data.role in ['admin', 'member']
+        && data.status in ['active', 'removed']
+        && data.inviteCode is string && data.inviteCode.size() <= 16
+        && data.totalContributed is number && data.totalContributed >= 0
+        && data.totalPersonalPaid is number && data.totalPersonalPaid >= 0
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContributionCycle(data, groupId, cycleId) {
+      return data.keys().hasAll([
+          'id', 'groupId', 'title', 'description', 'amountPerMember', 'dueDate',
+          'createdByUid', 'createdByName', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'groupId', 'title', 'description', 'amountPerMember', 'dueDate',
+          'createdByUid', 'createdByName', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == cycleId && isValidId(data.id)
+        && data.groupId is string && data.groupId == groupId && isValidId(data.groupId)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 100
+        && data.description is string && data.description.size() <= 300
+        && data.amountPerMember is number && data.amountPerMember > 0 && data.amountPerMember <= 10000
+        && data.dueDate is string && data.dueDate.size() >= 8 && data.dueDate.size() <= 20
+        && isValidId(data.createdByUid)
+        && data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 80
+        && data.status in ['active', 'closed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContribution(data, groupId, contributionId) {
+      return data.keys().hasAll([
+          'id', 'groupId', 'cycleId', 'cycleTitle', 'memberUid', 'memberName',
+          'amount', 'status', 'transactionRefId', 'paymentDate', 'verifiedByUid',
+          'verifiedByName', 'rejectionReason', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'groupId', 'cycleId', 'cycleTitle', 'memberUid', 'memberName',
+          'amount', 'status', 'transactionRefId', 'paymentDate', 'verifiedByUid',
+          'verifiedByName', 'rejectionReason', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == contributionId && isValidLongId(data.id)
+        && data.groupId is string && data.groupId == groupId && isValidId(data.groupId)
+        && isValidId(data.cycleId)
+        && data.cycleTitle is string && data.cycleTitle.size() >= 1 && data.cycleTitle.size() <= 100
+        && isValidId(data.memberUid)
+        && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80
+        && data.amount is number && data.amount > 0 && data.amount <= 10000
+        && data.status in ['pending', 'payment_initiated', 'submitted', 'awaiting_verification', 'paid', 'rejected', 'failed']
+        && data.transactionRefId is string && data.transactionRefId.size() <= 80
+        && data.paymentDate is string && data.paymentDate.size() <= 30
+        && data.verifiedByUid is string && data.verifiedByUid.size() <= 128
+        && data.verifiedByName is string && data.verifiedByName.size() <= 80
+        && data.rejectionReason is string && data.rejectionReason.size() <= 200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBill(data, groupId, billId) {
+      return data.keys().hasAll([
+          'id', 'groupId', 'submittedByUid', 'submittedByName', 'merchantName', 'description',
+          'billDate', 'totalAmount', 'taxAmount', 'fileUrl', 'fileType', 'paymentMode',
+          'paidByUid', 'paidByName', 'splitType', 'activeMemberCount', 'perPersonShare',
+          'splits', 'extractedItems', 'status', 'approvedByUid', 'approvedByName',
+          'rejectionReason', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'groupId', 'submittedByUid', 'submittedByName', 'merchantName', 'description',
+          'billDate', 'totalAmount', 'taxAmount', 'fileUrl', 'fileType', 'paymentMode',
+          'paidByUid', 'paidByName', 'splitType', 'activeMemberCount', 'perPersonShare',
+          'splits', 'extractedItems', 'status', 'approvedByUid', 'approvedByName',
+          'rejectionReason', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == billId && isValidId(data.id)
+        && data.groupId is string && data.groupId == groupId && isValidId(data.groupId)
+        && isValidId(data.submittedByUid)
+        && data.submittedByName is string && data.submittedByName.size() >= 1 && data.submittedByName.size() <= 80
+        && data.merchantName is string && data.merchantName.size() >= 1 && data.merchantName.size() <= 100
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 240
+        && data.billDate is string && data.billDate.size() >= 8 && data.billDate.size() <= 20
+        && data.totalAmount is number && data.totalAmount > 0 && data.totalAmount <= 1000000
+        && data.taxAmount is number && data.taxAmount >= 0 && data.taxAmount <= 1000000
+        && data.fileUrl is string && data.fileUrl.size() <= 500
+        && data.fileType in ['image', 'pdf', 'manual']
+        && data.paymentMode in ['group_fund', 'personal_paid']
+        && isValidId(data.paidByUid)
+        && data.paidByName is string && data.paidByName.size() >= 1 && data.paidByName.size() <= 80
+        && data.splitType in ['equal', 'unequal']
+        && data.activeMemberCount is int && data.activeMemberCount >= 1 && data.activeMemberCount <= 6
+        && data.perPersonShare is number && data.perPersonShare >= 0
+        && data.splits is list && data.splits.size() >= 1 && data.splits.size() <= 6 && data.splits[0] is map
+        && data.extractedItems is list && data.extractedItems.size() <= 25 && (data.extractedItems.size() == 0 || data.extractedItems[0] is string)
+        && data.status in ['pending_approval', 'approved', 'rejected']
+        && data.approvedByUid is string && data.approvedByUid.size() <= 128
+        && data.approvedByName is string && data.approvedByName.size() <= 80
+        && data.rejectionReason is string && data.rejectionReason.size() <= 200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data, groupId, txId) {
+      return data.keys().hasAll([
+          'id', 'groupId', 'type', 'paymentMode', 'amount', 'description',
+          'referenceId', 'memberUid', 'memberName', 'verificationStatus',
+          'verifiedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'groupId', 'type', 'paymentMode', 'amount', 'description',
+          'referenceId', 'memberUid', 'memberName', 'verificationStatus',
+          'verifiedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == txId && isValidId(data.id)
+        && data.groupId is string && data.groupId == groupId && isValidId(data.groupId)
+        && data.type in ['contribution', 'expense', 'refund']
+        && data.paymentMode in ['group_fund', 'personal_paid', 'upi_contribution']
+        && data.amount is number && data.amount > 0 && data.amount <= 1000000
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 240
+        && data.referenceId is string && data.referenceId.size() <= 100
+        && isValidId(data.memberUid)
+        && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80
+        && data.verificationStatus in ['pending', 'verified', 'rejected']
+        && data.verifiedByUid is string && data.verifiedByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSettlement(data, groupId, settlementId) {
+      return data.keys().hasAll([
+          'id', 'groupId', 'billId', 'billDescription', 'fromUid', 'fromName',
+          'toUid', 'toName', 'amount', 'status', 'transactionRefId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'groupId', 'billId', 'billDescription', 'fromUid', 'fromName',
+          'toUid', 'toName', 'amount', 'status', 'transactionRefId', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == settlementId && isValidLongId(data.id)
+        && data.groupId is string && data.groupId == groupId && isValidId(data.groupId)
+        && isValidId(data.billId)
+        && data.billDescription is string && data.billDescription.size() >= 1 && data.billDescription.size() <= 200
+        && isValidId(data.fromUid)
+        && data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 80
+        && isValidId(data.toUid)
+        && data.toName is string && data.toName.size() >= 1 && data.toName.size() <= 80
+        && data.amount is number && data.amount > 0 && data.amount <= 1000000
+        && data.status in ['owed', 'marked_paid', 'settled']
+        && data.transactionRefId is string && data.transactionRefId.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data, groupId, notificationId) {
+      return data.keys().hasAll([
+          'id', 'groupId', 'targetUid', 'type', 'title', 'message',
+          'readBy', 'createdByUid', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'groupId', 'targetUid', 'type', 'title', 'message',
+          'readBy', 'createdByUid', 'createdAt'
+        ])
+        && data.id is string && data.id == notificationId && isValidId(data.id)
+        && data.groupId is string && data.groupId == groupId && isValidId(data.groupId)
+        && data.targetUid is string && data.targetUid.size() >= 1 && data.targetUid.size() <= 128
+        && data.type in ['cycle_created', 'pending_contribution', 'contribution_confirmed', 'payment_submitted', 'payment_rejected', 'bill_uploaded', 'bill_split', 'expense_approved', 'low_balance']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 300
+        && data.readBy is list && data.readBy.size() <= 6 && (data.readBy.size() == 0 || data.readBy[0] is string)
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data, groupId, logId) {
+      return data.keys().hasAll([
+          'id', 'groupId', 'actorUid', 'actorName', 'action', 'targetId', 'details', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'groupId', 'actorUid', 'actorName', 'action', 'targetId', 'details', 'createdAt'
+        ])
+        && data.id is string && data.id == logId && isValidId(data.id)
+        && data.groupId is string && data.groupId == groupId && isValidId(data.groupId)
+        && isValidId(data.actorUid)
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
+        && data.targetId is string && data.targetId.size() <= 128
+        && data.details is string && data.details.size() >= 1 && data.details.size() <= 400
+        && data.createdAt is timestamp;
+    }
+
+    function isValidGroupPaymentSettings(data, groupId, settingId) {
+      return data.keys().hasAll([
+          'id', 'groupId', 'receiverUid', 'receiverName', 'receiverUpiId',
+          'groupName', 'paymentDescription', 'defaultContributionAmount',
+          'accountStatus', 'updatedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'groupId', 'receiverUid', 'receiverName', 'receiverUpiId',
+          'groupName', 'paymentDescription', 'defaultContributionAmount',
+          'accountStatus', 'updatedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == settingId && settingId == 'default'
+        && data.groupId is string && data.groupId == groupId && isValidId(data.groupId)
+        && isValidId(data.receiverUid)
+        && data.receiverName is string && data.receiverName.size() >= 1 && data.receiverName.size() <= 80
+        && data.receiverUpiId is string && data.receiverUpiId.size() <= 80
+        && data.groupName is string && data.groupName.size() >= 2 && data.groupName.size() <= 80
+        && data.paymentDescription is string && data.paymentDescription.size() >= 1 && data.paymentDescription.size() <= 120
+        && data.defaultContributionAmount is number && data.defaultContributionAmount > 0 && data.defaultContributionAmount <= 10000
+        && data.accountStatus in ['active', 'paused']
+        && isValidId(data.updatedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentRequest(data, groupId, paymentId) {
+      return data.keys().hasAll([
+          'id', 'groupId', 'memberId', 'memberName', 'studentId', 'targetType',
+          'contributionId', 'cycleTitle', 'amount', 'receiverUid', 'receiverName',
+          'receiverUpiId', 'upiUri', 'utrReference', 'screenshotUrl', 'paymentDate',
+          'paymentStatus', 'verifiedAt', 'verifiedBy', 'verifiedByName',
+          'rejectionReason', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'groupId', 'memberId', 'memberName', 'studentId', 'targetType',
+          'contributionId', 'cycleTitle', 'amount', 'receiverUid', 'receiverName',
+          'receiverUpiId', 'upiUri', 'utrReference', 'screenshotUrl', 'paymentDate',
+          'paymentStatus', 'verifiedAt', 'verifiedBy', 'verifiedByName',
+          'rejectionReason', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == paymentId && isValidId(data.id)
+        && data.groupId is string && data.groupId == groupId && isValidId(data.groupId)
+        && isValidId(data.memberId)
+        && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80
+        && data.studentId is string && data.studentId.size() <= 40
+        && data.targetType in ['contribution', 'settlement']
+        && isValidLongId(data.contributionId)
+        && data.cycleTitle is string && data.cycleTitle.size() >= 1 && data.cycleTitle.size() <= 200
+        && data.amount is number && data.amount > 0 && data.amount <= 1000000
+        && isValidId(data.receiverUid)
+        && data.receiverName is string && data.receiverName.size() >= 1 && data.receiverName.size() <= 80
+        && data.receiverUpiId is string && data.receiverUpiId.size() <= 80
+        && data.upiUri is string && data.upiUri.size() <= 500
+        && data.utrReference is string && data.utrReference.size() <= 80
+        && data.screenshotUrl is string && data.screenshotUrl.size() <= 500
+        && data.paymentDate is string && data.paymentDate.size() <= 30
+        && data.paymentStatus in ['pending', 'payment_initiated', 'awaiting_verification', 'verified', 'failed', 'rejected']
+        && data.verifiedAt is string && data.verifiedAt.size() <= 40
+        && data.verifiedBy is string && data.verifiedBy.size() <= 128
+        && data.verifiedByName is string && data.verifiedByName.size() <= 80
+        && data.rejectionReason is string && data.rejectionReason.size() <= 200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUtrIndex(data, utrKey) {
+      return data.keys().hasAll(['utrKey', 'paymentId', 'memberId', 'amount', 'createdAt'])
+        && data.keys().hasOnly(['utrKey', 'paymentId', 'memberId', 'amount', 'createdAt'])
+        && data.utrKey is string && data.utrKey == utrKey && utrKey.size() >= 3 && utrKey.size() <= 80 && utrKey.matches('^[A-Z0-9_\\-]+$')
+        && isValidId(data.paymentId)
+        && isValidId(data.memberId)
+        && data.amount is number && data.amount > 0 && data.amount <= 1000000
+        && data.createdAt is timestamp;
+    }
+
+    // 4. Users & PII Isolation
+    match /users/{userId} {
+      allow get: if isVerified() && isValidId(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidId(userId)
+        && isValidUserPublic(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) && isValidId(userId)
+        && isValidUserPublic(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'studentId', 'photoUrl', 'upiId', 'qrImageUrl', 'activeGroupId', 'updatedAt']);
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isOwner(userId) && docId == 'info';
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && docId == 'info'
+          && isValidUserPrivate(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) && docId == 'info'
+          && isValidUserPrivate(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'mobileNumber', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      match /memberships/{groupId} {
+        allow get: if isOwner(userId) && isValidId(groupId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(groupId)
+          && isValidUserMembership(incoming())
+          && incoming().groupId == groupId
+          && incoming().joinedAt == request.time;
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(groupId);
+      }
+    }
+
+    // 5. Invite Code Lookup (No list allowed — prevents group enumeration)
+    match /groupInvites/{inviteCode} {
+      allow get: if isVerified() && inviteCode.size() >= 6 && inviteCode.size() <= 16 && inviteCode.matches('^[A-Z0-9]+$');
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidGroupInvite(incoming(), inviteCode)
+        && incoming().adminUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/groups/$(incoming().groupId));
+      allow update: if false;
+      allow delete: if isVerified() && existing().adminUid == request.auth.uid;
+    }
+
+    // 5a. Platform Admins (server/console-managed, never client self-assigned)
+    match /admins/{adminUid} {
+      allow get: if (isOwner(adminUid) || isAdmin()) && isValidId(adminUid);
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // 6. Groups & Master-Gated Financial Subcollections
+    match /groups/{groupId} {
+      allow get: if isVerified() && isValidId(groupId) && (isGroupMember(groupId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerified() && isValidId(groupId)
+        && isValidGroup(incoming(), groupId)
+        && incoming().adminUid == request.auth.uid
+        && incoming().memberCount == 1
+        && incoming().totalCollected == 0
+        && incoming().totalSpent == 0
+        && incoming().availableBalance == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid));
+
+      allow update: if isVerified() && isValidId(groupId)
+        && isValidGroup(incoming(), groupId)
+        && incoming().id == existing().id
+        && incoming().adminUid == existing().adminUid
+        && incoming().inviteCode == existing().inviteCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Admin updates settings, recipient QR, or financial totals
+          (isGroupAdmin(groupId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'imageUrl', 'recipientUid', 'recipientName', 'recipientUpiId',
+            'recipientQrUrl', 'contributionAmount', 'lowBalanceThreshold', 'memberCount',
+            'totalCollected', 'totalSpent', 'availableBalance', 'updatedAt'
+          ]))
+          ||
+          // Action: New member joins via invite code and increments memberCount atomically (max 6)
+          (!isGroupMember(groupId)
+            && incoming().memberCount == existing().memberCount + 1
+            && incoming().memberCount <= 6
+            && existsAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'updatedAt']))
+        );
+
+      allow delete: if false;
+
+      // 6a. Group Members
+      match /members/{memberId} {
+        allow get: if isVerified() && isValidId(groupId) && isValidId(memberId) && (isGroupMember(groupId) || isAdmin());
+        allow list: if isVerified() && (isGroupMember(groupId) || isAdmin());
+
+        allow create: if isVerified() && isValidId(groupId) && isValidId(memberId)
+          && isValidGroupMember(incoming(), groupId, memberId)
+          && incoming().joinedAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().totalContributed == 0
+          && incoming().totalPersonalPaid == 0
+          && (
+            // Creator creating their own admin record in same batch as group create
+            (memberId == request.auth.uid
+              && incoming().role == 'admin'
+              && incoming().status == 'active'
+              && getAfter(/databases/$(database)/documents/groups/$(groupId)).data.adminUid == request.auth.uid)
+            ||
+            // Member joining via valid invite code
+            (memberId == request.auth.uid
+              && incoming().role == 'member'
+              && incoming().status == 'active'
+              && incoming().inviteCode.size() >= 6
+              && get(/databases/$(database)/documents/groupInvites/$(incoming().inviteCode)).data.groupId == groupId
+              && getAfter(/databases/$(database)/documents/groups/$(groupId)).data.memberCount <= 6)
+            ||
+            // Admin adding a member placeholder/record
+            (isGroupAdmin(groupId) && incoming().role == 'member')
+          );
+
+        allow update: if isVerified() && isValidId(groupId) && isValidId(memberId)
+          && isValidGroupMember(incoming(), groupId, memberId)
+          && incoming().uid == existing().uid
+          && incoming().groupId == existing().groupId
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Member updates own profile / UPI QR details
+            (request.auth.uid == memberId
+              && isGroupMember(groupId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'studentId', 'photoUrl', 'upiId', 'qrImageUrl', 'updatedAt']))
+            ||
+            // Action: Admin updates member status, contribution totals, or personal paid totals
+            (isGroupAdmin(groupId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'totalContributed', 'totalPersonalPaid', 'updatedAt']))
+          );
+
+        allow delete: if false;
+      }
+
+      // 6b. Contribution Cycles
+      match /cycles/{cycleId} {
+        allow get: if isVerified() && isValidId(groupId) && isValidId(cycleId) && (isGroupMember(groupId) || isAdmin());
+        allow list: if isVerified() && (isGroupMember(groupId) || isAdmin());
+
+        allow create: if isVerified() && isValidId(groupId) && isValidId(cycleId)
+          && isGroupAdmin(groupId)
+          && isValidContributionCycle(incoming(), groupId, cycleId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerified() && isValidId(groupId) && isValidId(cycleId)
+          && isGroupAdmin(groupId)
+          && isValidContributionCycle(incoming(), groupId, cycleId)
+          && incoming().id == existing().id
+          && incoming().groupId == existing().groupId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'dueDate', 'status', 'updatedAt']);
+
+        allow delete: if false;
+      }
+
+      // 6c. Contributions (Members submit ref ID; ONLY Admin confirms as paid)
+      match /contributions/{contributionId} {
+        allow get: if isVerified() && isValidId(groupId) && isValidLongId(contributionId) && (isGroupMember(groupId) || isAdmin());
+        allow list: if isVerified() && (isGroupMember(groupId) || isAdmin());
+
+        allow create: if isVerified() && isValidId(groupId) && isValidLongId(contributionId)
+          && isGroupAdmin(groupId)
+          && isValidContribution(incoming(), groupId, contributionId)
+          && incoming().status == 'pending'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/groups/$(groupId)/cycles/$(incoming().cycleId));
+
+        allow update: if isVerified() && isValidId(groupId) && isValidLongId(contributionId)
+          && isValidContribution(incoming(), groupId, contributionId)
+          && incoming().id == existing().id
+          && incoming().groupId == existing().groupId
+          && incoming().cycleId == existing().cycleId
+          && incoming().memberUid == existing().memberUid
+          && incoming().amount == existing().amount
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Member initiates UPI payment or submits UTR proof (cannot self-confirm as paid)
+            (request.auth.uid == existing().memberUid
+              && isGroupMember(groupId)
+              && existing().status in ['pending', 'payment_initiated', 'rejected', 'failed']
+              && incoming().status in ['payment_initiated', 'submitted', 'awaiting_verification', 'failed']
+              && (
+                incoming().status in ['payment_initiated', 'failed']
+                || incoming().transactionRefId.size() >= 3
+              )
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'transactionRefId', 'paymentDate', 'rejectionReason', 'updatedAt']))
+            ||
+            // Action: Admin verifies or rejects contribution
+            (isGroupAdmin(groupId)
+              && existing().status != 'paid'
+              && incoming().status in ['paid', 'rejected', 'pending']
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'verifiedByUid', 'verifiedByName', 'rejectionReason', 'updatedAt']))
+          );
+
+        allow delete: if false;
+      }
+
+      // 6d. Bills & Splits
+      match /bills/{billId} {
+        allow get: if isVerified() && isValidId(groupId) && isValidId(billId) && (isGroupMember(groupId) || isAdmin());
+        allow list: if isVerified() && (isGroupMember(groupId) || isAdmin());
+
+        allow create: if isVerified() && isValidId(groupId) && isValidId(billId)
+          && isGroupMember(groupId)
+          && isValidBill(incoming(), groupId, billId)
+          && incoming().submittedByUid == request.auth.uid
+          && incoming().status == 'pending_approval'
+          && incoming().approvedByUid == ''
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerified() && isValidId(groupId) && isValidId(billId)
+          && isGroupAdmin(groupId)
+          && isValidBill(incoming(), groupId, billId)
+          && existing().status == 'pending_approval'
+          && incoming().id == existing().id
+          && incoming().groupId == existing().groupId
+          && incoming().submittedByUid == existing().submittedByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().status in ['approved', 'rejected']
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'approvedByUid', 'approvedByName', 'rejectionReason', 'updatedAt']);
+
+        allow delete: if false;
+      }
+
+      // 6e. Centralized Ledger Transactions
+      match /transactions/{txId} {
+        allow get: if isVerified() && isValidId(groupId) && isValidId(txId) && (isGroupMember(groupId) || isAdmin());
+        allow list: if isVerified() && (isGroupMember(groupId) || isAdmin());
+
+        allow create: if isVerified() && isValidId(groupId) && isValidId(txId)
+          && isValidTransaction(incoming(), groupId, txId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            (isGroupAdmin(groupId) && incoming().verificationStatus in ['pending', 'verified', 'rejected'])
+            ||
+            (isGroupMember(groupId) && incoming().memberUid == request.auth.uid && incoming().verificationStatus == 'pending')
+          );
+
+        allow update: if isVerified() && isValidId(groupId) && isValidId(txId)
+          && isGroupAdmin(groupId)
+          && isValidTransaction(incoming(), groupId, txId)
+          && existing().verificationStatus == 'pending'
+          && incoming().id == existing().id
+          && incoming().groupId == existing().groupId
+          && incoming().type == existing().type
+          && incoming().amount == existing().amount
+          && incoming().memberUid == existing().memberUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().verificationStatus in ['verified', 'rejected']
+          && incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'verifiedByUid', 'updatedAt']);
+
+        allow delete: if false;
+      }
+
+      // 6f. Settlements for Personally Paid Bills
+      match /settlements/{settlementId} {
+        allow get: if isVerified() && isValidId(groupId) && isValidLongId(settlementId) && (isGroupMember(groupId) || isAdmin());
+        allow list: if isVerified() && (isGroupMember(groupId) || isAdmin());
+
+        allow create: if isVerified() && isValidId(groupId) && isValidLongId(settlementId)
+          && isGroupAdmin(groupId)
+          && isValidSettlement(incoming(), groupId, settlementId)
+          && incoming().status == 'owed'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerified() && isValidId(groupId) && isValidLongId(settlementId)
+          && isValidSettlement(incoming(), groupId, settlementId)
+          && incoming().id == existing().id
+          && incoming().groupId == existing().groupId
+          && incoming().billId == existing().billId
+          && incoming().fromUid == existing().fromUid
+          && incoming().toUid == existing().toUid
+          && incoming().amount == existing().amount
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Payer (fromUid) marks settlement as paid with UPI ref
+            (request.auth.uid == existing().fromUid
+              && isGroupMember(groupId)
+              && existing().status == 'owed'
+              && incoming().status == 'marked_paid'
+              && incoming().transactionRefId.size() >= 3
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'transactionRefId', 'updatedAt']))
+            ||
+            // Recipient (toUid) or Group Admin confirms settlement
+            ((request.auth.uid == existing().toUid || isGroupAdmin(groupId))
+              && existing().status != 'settled'
+              && incoming().status in ['settled', 'owed']
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+          );
+
+        allow delete: if false;
+      }
+
+      // 6g. Notifications
+      match /notifications/{notificationId} {
+        allow get: if isVerified() && isValidId(groupId) && isValidId(notificationId) && (isGroupMember(groupId) || isAdmin());
+        allow list: if isVerified() && (isGroupMember(groupId) || isAdmin());
+
+        allow create: if isVerified() && isValidId(groupId) && isValidId(notificationId)
+          && isGroupMember(groupId)
+          && isValidNotification(incoming(), groupId, notificationId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time;
+
+        allow update: if isVerified() && isValidId(groupId) && isValidId(notificationId)
+          && isGroupMember(groupId)
+          && isValidNotification(incoming(), groupId, notificationId)
+          && incoming().id == existing().id
+          && incoming().groupId == existing().groupId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['readBy']);
+
+        allow delete: if false;
+      }
+
+      // 6h. Immutable Audit Logs
+      match /auditLogs/{logId} {
+        allow get: if isVerified() && isValidId(groupId) && isValidId(logId) && (isGroupMember(groupId) || isAdmin());
+        allow list: if isVerified() && (isGroupMember(groupId) || isAdmin());
+
+        allow create: if isVerified() && isValidId(groupId) && isValidId(logId)
+          && isGroupMember(groupId)
+          && isValidAuditLog(incoming(), groupId, logId)
+          && incoming().actorUid == request.auth.uid
+          && incoming().createdAt == request.time;
+
+        allow update: if false;
+        allow delete: if false;
+      }
+
+      // 6i. Admin-Configured Group Payment Settings
+      match /group_payment_settings/{settingId} {
+        allow get: if isVerified() && isValidId(groupId) && settingId == 'default' && (isGroupMember(groupId) || isAdmin());
+        allow list: if isVerified() && (isGroupMember(groupId) || isAdmin());
+
+        allow create: if isVerified() && isValidId(groupId) && settingId == 'default'
+          && isGroupAdmin(groupId)
+          && isValidGroupPaymentSettings(incoming(), groupId, settingId)
+          && incoming().updatedByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerified() && isValidId(groupId) && settingId == 'default'
+          && isGroupAdmin(groupId)
+          && isValidGroupPaymentSettings(incoming(), groupId, settingId)
+          && incoming().id == existing().id
+          && incoming().groupId == existing().groupId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedByUid == request.auth.uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'receiverUid', 'receiverName', 'receiverUpiId', 'groupName',
+            'paymentDescription', 'defaultContributionAmount', 'accountStatus',
+            'updatedByUid', 'updatedAt'
+          ]);
+
+        allow delete: if false;
+      }
+
+      // 6j. Direct UPI Payment Requests & Admin Verification Queue
+      match /payment_requests/{paymentId} {
+        allow get: if isVerified() && isValidId(groupId) && isValidId(paymentId) && (isGroupMember(groupId) || isAdmin());
+        allow list: if isVerified() && (isGroupMember(groupId) || isAdmin());
+
+        allow create: if isVerified() && isValidId(groupId) && isValidId(paymentId)
+          && isGroupMember(groupId)
+          && isValidPaymentRequest(incoming(), groupId, paymentId)
+          && incoming().memberId == request.auth.uid
+          && incoming().paymentStatus in ['pending', 'payment_initiated', 'awaiting_verification']
+          && incoming().verifiedAt == ''
+          && incoming().verifiedBy == ''
+          && incoming().verifiedByName == ''
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            (incoming().targetType == 'contribution'
+              && get(/databases/$(database)/documents/groups/$(groupId)/contributions/$(incoming().contributionId)).data.memberUid == request.auth.uid
+              && get(/databases/$(database)/documents/groups/$(groupId)/contributions/$(incoming().contributionId)).data.amount == incoming().amount)
+            ||
+            (incoming().targetType == 'settlement'
+              && get(/databases/$(database)/documents/groups/$(groupId)/settlements/$(incoming().contributionId)).data.fromUid == request.auth.uid
+              && get(/databases/$(database)/documents/groups/$(groupId)/settlements/$(incoming().contributionId)).data.amount == incoming().amount)
+          );
+
+        allow update: if isVerified() && isValidId(groupId) && isValidId(paymentId)
+          && isValidPaymentRequest(incoming(), groupId, paymentId)
+          && incoming().id == existing().id
+          && incoming().groupId == existing().groupId
+          && incoming().memberId == existing().memberId
+          && incoming().targetType == existing().targetType
+          && incoming().contributionId == existing().contributionId
+          && incoming().amount == existing().amount
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Member updates initiation status or submits UTR & screenshot (NEVER sets 'verified')
+            (request.auth.uid == existing().memberId
+              && isGroupMember(groupId)
+              && existing().paymentStatus in ['pending', 'payment_initiated', 'failed', 'rejected']
+              && incoming().paymentStatus in ['payment_initiated', 'awaiting_verification', 'failed']
+              && (
+                incoming().paymentStatus != 'awaiting_verification'
+                || incoming().utrReference.size() >= 4
+              )
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'paymentStatus', 'utrReference', 'screenshotUrl', 'paymentDate', 'rejectionReason', 'updatedAt'
+              ]))
+            ||
+            // Action: Only authorized group/system admin verifies or rejects (blocks duplicate verification)
+            (isGroupAdmin(groupId)
+              && existing().paymentStatus != 'verified'
+              && incoming().paymentStatus in ['verified', 'rejected']
+              && incoming().verifiedBy == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'paymentStatus', 'verifiedAt', 'verifiedBy', 'verifiedByName', 'rejectionReason', 'updatedAt'
+              ]))
+          );
+
+        allow delete: if false;
+      }
+
+      // 6k. UTR Uniqueness Lock (Prevents duplicate UTR submissions across the group)
+      match /utr_index/{utrKey} {
+        allow get: if isVerified() && isValidId(groupId) && isValidId(utrKey) && (isGroupMember(groupId) || isAdmin());
+        allow list: if false;
+
+        allow create: if isVerified() && isValidId(groupId) && isValidId(utrKey)
+          && isGroupMember(groupId)
+          && isValidUtrIndex(incoming(), utrKey)
+          && incoming().memberId == request.auth.uid
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/groups/$(groupId)/payment_requests/$(incoming().paymentId));
+
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(groupId) && isValidId(utrKey)
+          && isGroupAdmin(groupId)
+          && get(/databases/$(database)/documents/groups/$(groupId)/payment_requests/$(existing().paymentId)).data.paymentStatus == 'rejected';
+      }
+    }
+  }
+}

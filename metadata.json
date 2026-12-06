@@ -1,0 +1,6 @@
+{
+  "name": "FRIENDLY – Friends Finance Manager",
+  "description": "Private friends group finance manager for fixed ₹50 cycle contributions, UPI QR payments, centralized fund ledger, and AI-powered bill splitting.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
